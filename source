@@ -1,0 +1,113 @@
+-- LocalScript: Smooth Flight with UI Indicator
+-- Press F to toggle
+
+local player = game.Players.LocalPlayer
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+-- Settings
+local flyKey = Enum.KeyCode.F
+local speed = 70
+local acceleration = 8
+
+-- State
+local flying = false
+local velocity = Vector3.zero
+local bodyVelocity, bodyGyro
+
+-- UI
+local playerGui = player:WaitForChild("PlayerGui")
+local screenGui = Instance.new("ScreenGui", playerGui)
+screenGui.Name = "FlyUI"
+screenGui.ResetOnSpawn = false
+
+local statusLabel = Instance.new("TextLabel", screenGui)
+statusLabel.Size = UDim2.new(0, 200, 0, 40)
+statusLabel.Position = UDim2.new(0.5, -100, 0.1, 0)
+statusLabel.BackgroundTransparency = 0.3
+statusLabel.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+statusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+statusLabel.TextScaled = true
+statusLabel.Font = Enum.Font.GothamBold
+statusLabel.Text = "Flying: OFF"
+
+local corner = Instance.new("UICorner", statusLabel)
+corner.CornerRadius = UDim.new(0, 10)
+
+-- Fly functions
+local function startFlying()
+	if flying then return end
+	flying = true
+	statusLabel.Text = "Flying: ON"
+
+	local character = player.Character or player.CharacterAdded:Wait()
+	local root = character:WaitForChild("HumanoidRootPart")
+
+	bodyVelocity = Instance.new("BodyVelocity")
+	bodyVelocity.Velocity = Vector3.zero
+	bodyVelocity.MaxForce = Vector3.new(4000, 4000, 4000)
+	bodyVelocity.Parent = root
+
+	bodyGyro = Instance.new("BodyGyro")
+	bodyGyro.CFrame = root.CFrame
+	bodyGyro.MaxTorque = Vector3.new(4000, 4000, 4000)
+	bodyGyro.P = 5000
+	bodyGyro.Parent = root
+
+	RunService.RenderStepped:Connect(function(dt)
+		if not flying or not root then return end
+
+		-- Calculate movement direction
+		local moveDir = Vector3.zero
+		local cam = workspace.CurrentCamera
+
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+			moveDir += cam.CFrame.LookVector
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+			moveDir -= cam.CFrame.LookVector
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+			moveDir -= cam.CFrame.RightVector
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+			moveDir += cam.CFrame.RightVector
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+			moveDir += Vector3.yAxis
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+			moveDir -= Vector3.yAxis
+		end
+
+		-- Smooth acceleration
+		if moveDir.Magnitude > 0 then
+			velocity = velocity:Lerp(moveDir.Unit * speed, dt * acceleration)
+		else
+			velocity = velocity:Lerp(Vector3.zero, dt * acceleration)
+		end
+
+		bodyVelocity.Velocity = velocity
+		bodyGyro.CFrame = cam.CFrame
+	end)
+end
+
+local function stopFlying()
+	flying = false
+	statusLabel.Text = "Flying: OFF"
+	if bodyVelocity then bodyVelocity:Destroy() end
+	if bodyGyro then bodyGyro:Destroy() end
+	velocity = Vector3.zero
+end
+
+-- Toggle flight
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	if input.KeyCode == flyKey then
+		if flying then
+			stopFlying()
+		else
+			startFlying()
+		end
+	end
+end)
